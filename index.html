@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GymFit</title>
+
+<style>
+body{margin:0;font-family:system-ui;background:#0f0f0f;color:#fff}
+header{padding:16px;font-size:20px;font-weight:bold;color:#f5c542}
+.screen{display:none;padding:16px}
+.screen.active{display:block}
+.card{background:#1c1c1c;border-radius:16px;padding:16px;margin-bottom:14px}
+.small{font-size:13px;color:#aaa}
+.big{font-size:22px;font-weight:bold}
+button{width:100%;padding:14px;border:none;border-radius:14px;background:#f5c542;color:#000;font-weight:bold;font-size:16px;margin-top:8px}
+.controls{display:flex;gap:6px;margin-top:8px}
+.controls button{flex:1;padding:10px}
+.timer{text-align:center;font-size:22px;color:#f5c542;margin:10px 0}
+nav{position:fixed;bottom:0;width:100%;display:flex;background:#111}
+nav div{flex:1;text-align:center;padding:10px;font-size:14px;color:#aaa}
+nav .active{color:#f5c542}
+</style>
+</head>
+
+<body>
+
+<header>🏋️ GymFit</header>
+
+<div id="dashboard" class="screen active"></div>
+<div id="calendar" class="screen"></div>
+<div id="warmup" class="screen"></div>
+<div id="workout" class="screen"></div>
+<div id="stretch" class="screen"></div>
+
+<nav>
+  <div onclick="go('dashboard')" class="active">🧍</div>
+  <div onclick="go('calendar')">📅</div>
+  <div onclick="go('workout')">🏋️</div>
+</nav>
+
+<script>
+/* ===== DATE (PHONE SAFE) ===== */
+function getToday(){
+  const d=new Date();
+  d.setHours(0,0,0,0);
+  return d;
+}
+function localISO(d){
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+const PROGRAM_START=new Date(2026,0,5);
+
+function dayNo(){
+  return Math.floor((getToday()-PROGRAM_START)/86400000)+1;
+}
+function todayISO(){ return localISO(getToday()); }
+
+/* ===== WORKOUT LIST (FULL) ===== */
+const WORKOUTS=[
+ "Rest",
+ "Chest + Abs",
+ "Back + Abs",
+ "Legs",
+ "Shoulders + Abs",
+ "Arms + Abs",
+ "Cardio + Core"
+];
+
+/* ===== EXERCISES ===== */
+const EX={
+ "Chest + Abs":[
+  ["Machine Chest Press",4,"10–12",25,90],
+  ["Incline DB Press",3,"8–10",12,90],
+  ["Pec Deck Fly",3,"12–15",20,60],
+  ["Leg Raises",3,"12–15",0,45],
+  ["Crunches",3,"15",0,30],
+  ["Plank",3,"30–45s",0,45]
+ ],
+ "Back + Abs":[
+  ["Lat Pulldown",4,"10–12",30,90],
+  ["Seated Cable Row",3,"10–12",30,90],
+  ["Face Pull",3,"12–15",20,60],
+  ["Leg Raises",3,"12–15",0,45],
+  ["Crunches",3,"15",0,30],
+  ["Plank",3,"30–45s",0,45]
+ ],
+ "Legs":[
+  ["Leg Press",4,"12",80,120],
+  ["Smith Squat",4,"8–10",40,120],
+  ["Leg Curl",3,"12",25,90],
+  ["Standing Calf Raise",4,"20",0,60]
+ ],
+ "Shoulders + Abs":[
+  ["DB Shoulder Press",4,"8–10",10,90],
+  ["Lateral Raise",3,"12–15",6,60],
+  ["Rear Delt Fly",3,"12–15",6,60],
+  ["Plank",3,"45s",0,45]
+ ],
+ "Arms + Abs":[
+  ["DB Curl",3,"10–12",10,60],
+  ["Hammer Curl",3,"10–12",10,60],
+  ["Triceps Pushdown",3,"12",25,60],
+  ["Crunches",3,"15",0,30]
+ ],
+ "Cardio + Core":[
+  ["Incline Walk / Treadmill",1,"20 min",0,0],
+  ["Plank",3,"45s",0,45],
+  ["Russian Twist",3,"20",0,30]
+ ]
+};
+
+let restTimer=null;
+
+/* ===== HELPERS ===== */
+function todayWorkout(){
+  const iso=todayISO();
+  const override=localStorage.getItem("override_"+iso);
+  if(override) return override;
+  return WORKOUTS[(dayNo())%WORKOUTS.length] || "Rest";
+}
+function speak(t){
+ if("speechSynthesis"in window){
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(t));
+ }
+}
+
+/* ===== NAV ===== */
+function go(id){
+ document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+ document.getElementById(id).classList.add("active");
+ if(id==="dashboard")dashboardUI();
+ if(id==="calendar")calendarUI();
+ if(id==="warmup")warmupUI();
+ if(id==="workout")workoutUI();
+ if(id==="stretch")stretchUI();
+}
+
+/* ===== DASHBOARD ===== */
+function dashboardUI(){
+ const w=todayWorkout();
+ dashboard.innerHTML=`
+ <div class="card">
+  <div class="big">${w}</div>
+  <div class="small">${todayISO()}</div>
+ </div>
+ <button ${w==="Rest"?"disabled":""} onclick="go('warmup')">Start Workout</button>
+ `;
+}
+
+/* ===== CALENDAR ===== */
+function calendarUI(){
+ let h=`<div class="card"><h2>Calendar</h2>`;
+ for(let i=1;i<=30;i++){
+  const d=new Date(PROGRAM_START);
+  d.setDate(d.getDate()+i-1);
+  const iso=localISO(d);
+  const sel=localStorage.getItem("override_"+iso)||"";
+  h+=`
+  <div class="card small">
+   ${iso}
+   <select onchange="localStorage.setItem('override_${iso}',this.value)">
+    ${WORKOUTS.map(w=>`<option ${w===sel?"selected":""}>${w}</option>`).join("")}
+   </select>
+  </div>`;
+ }
+ calendar.innerHTML=h;
+}
+
+/* ===== WARMUP ===== */
+function warmupUI(){
+ warmup.innerHTML=`
+ <div class="card"><h2>Warm-Up</h2>
+ <div class="small">5 min cardio • mobility • squats</div></div>
+ <button onclick="go('workout')">Warm-Up Done</button>`;
+}
+
+/* ===== WORKOUT ===== */
+function workoutUI(){
+ const w=todayWorkout();
+ if(w==="Rest"){
+  workout.innerHTML=`<div class="card"><h2>🛌 Rest Day</h2></div>`;
+  return;
+ }
+ const key="log_"+todayISO();
+ let log=JSON.parse(localStorage.getItem(key)||"{}");
+ speak("Workout started");
+ let h=`<div class="card"><div class="big">${w}</div></div><div id="timer" class="timer"></div>`;
+ EX[w].forEach(e=>{
+  const[n,sets,reps,base,rest]=e;
+  log[n]=log[n]||{done:0,actual:base};
+  h+=`
+  <div class="card">
+   <b>${n}</b>
+   <div class="small">Suggested: ${base} kg</div>
+   <div class="small">Actual: ${log[n].actual} kg</div>
+   <div class="small">Sets ${log[n].done}/${sets} • ${reps}</div>
+   <div class="controls">
+    <button onclick="adj('${n}',-1)">−</button>
+    <button onclick="finishSet('${n}',${sets},${rest})">Finish Set</button>
+    <button onclick="adj('${n}',1)">+</button>
+   </div>
+  </div>`;
+ });
+ h+=`<button onclick="go('stretch')">Finish Workout</button>`;
+ localStorage.setItem(key,JSON.stringify(log));
+ workout.innerHTML=h;
+}
+function adj(n,d){
+ const key="log_"+todayISO();
+ let log=JSON.parse(localStorage.getItem(key));
+ log[n].actual=Math.max(0,log[n].actual+d);
+ localStorage.setItem(key,JSON.stringify(log));
+ workoutUI();
+}
+function finishSet(n,max,rest){
+ const key="log_"+todayISO();
+ let log=JSON.parse(localStorage.getItem(key));
+ if(log[n].done<max){
+  log[n].done++;
+  speak("Set completed");
+  startRest(rest);
+ }
+ localStorage.setItem(key,JSON.stringify(log));
+ workoutUI();
+}
+function startRest(sec){
+ clearInterval(restTimer);
+ let t=sec;
+ restTimer=setInterval(()=>{
+  document.getElementById("timer").innerText=t>0?`Rest ${t--}s`:"GO 💪";
+  if(t<0)clearInterval(restTimer);
+ },1000);
+}
+
+/* ===== STRETCH ===== */
+function stretchUI(){
+ stretch.innerHTML=`
+ <div class="card"><h2>Stretching</h2>
+ <div class="small">Full body stretching</div></div>
+ <button onclick="completeDay()">Finish Day</button>`;
+}
+function completeDay(){
+ speak("Workout completed");
+ alert("Day completed");
+ go("dashboard");
+}
+
+/* INIT */
+dashboardUI();
+</script>
+
+</body>
+</html>
